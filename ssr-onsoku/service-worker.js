@@ -1,18 +1,3 @@
-const CACHE="ssr-onsoku-v135";
-const CORE=["./","./index.html","./manifest.webmanifest","./icon.svg"];
-self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
-self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("ssr-onsoku-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener("fetch",e=>{
-  if(e.request.method!=="GET") return;
-  if(e.request.mode==="navigate"){
-    e.respondWith(fetch(e.request).then(resp=>{
-      const cp=resp.clone();
-      caches.open(CACHE).then(c=>c.put(e.request,cp));
-      return resp;
-    }).catch(()=>caches.match(e.request).then(r=>r||caches.match("./index.html"))));
-    return;
-  }
-  e.respondWith(fetch(e.request).then(resp=>{ const cp=resp.clone(); caches.open(CACHE).then(c=>c.put(e.request,cp)); return resp; }).catch(()=>caches.match(e.request)));
-});
-
-self.addEventListener("message",e=>{if(e.data&&e.data.type==="SKIP_WAITING")self.skipWaiting()});
+// 古いSSR温測のコピーを片づけるための後始末。保存データを消して登録を外し、新しい場所へ移す
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',e=>e.waitUntil((async()=>{const ks=await caches.keys();await Promise.all(ks.filter(k=>k.startsWith('ssr-onsoku-')).map(k=>caches.delete(k)));await self.registration.unregister();const cs=await self.clients.matchAll({type:'window'});cs.forEach(c=>c.navigate('https://shoheikanaya-wq.github.io/ssr-temperature-app-public/'))})()));
