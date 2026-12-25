@@ -142,7 +142,7 @@
 
   // 会話れんしゅう(別ファイル)を読み込む。外したいときは、この4行を消す
   var role = document.createElement('script');
-  role.src = './conversation-roleplay.js?v=2';
+  role.src = './conversation-roleplay.js?v=3';
   role.async = true;
   document.head.appendChild(role);
 })();
