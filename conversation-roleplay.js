@@ -76,7 +76,20 @@
     st.voice = vs.filter(function (v) { return /^ko/i.test(v.lang); })[0] || null;
     return st.voice;
   }
+  /* スマホでは、開いてすぐは声の一覧が空のことがある。少し待ってから話す */
+  function voicesReady() {
+    return new Promise(function (resolve) {
+      if (!synth || !synth.getVoices || synth.getVoices().length) return resolve();
+      var done = false; function fin() { if (!done) { done = true; resolve(); } }
+      if (synth.addEventListener) synth.addEventListener('voiceschanged', fin, { once: true });
+      setTimeout(fin, 1200);
+    });
+  }
   function say(text, rate) {
+    var my = st.token;
+    return voicesReady().then(function () { return my === st.token ? speak(text, rate) : false; });
+  }
+  function speak(text, rate) {
     return new Promise(function (resolve) {
       if (!synth || !voice()) return resolve(false);
       var u = new SpeechSynthesisUtterance(text);
@@ -114,7 +127,10 @@
     var b = mk('div', 'background:' + (who === 'A' ? '#eef4ff' : '#eaf6ee') + ';border-radius:16px;padding:12px 14px;margin:8px 0');
     b.appendChild(mk('div', 'font-size:14px;font-weight:800;color:#5a6b7d', who === 'A' ? (name || '相手') : 'あなたの答え(お手本)'));
     b.appendChild(mk('div', 'font-size:clamp(26px,7vw,34px);font-weight:900;color:#211d19;line-height:1.3', ko));
-    if (extra) b.appendChild(mk('div', 'font-size:17px;font-weight:700;color:#444;margin-top:4px', extra));
+    if (extra && extra.kana) {   // 場面: カタカナと日本語を別の行に、大きめに出す
+      b.appendChild(mk('div', 'font-size:21px;font-weight:800;color:#211d19;margin-top:6px;line-height:1.4', extra.kana));
+      b.appendChild(mk('div', 'font-size:18px;font-weight:700;color:#4a4a4a;margin-top:4px;line-height:1.4', extra.ja));
+    } else if (extra) b.appendChild(mk('div', 'font-size:17px;font-weight:700;color:#444;margin-top:4px', extra));
     return b;
   }
 
@@ -142,7 +158,7 @@
     st.scene = null; st.cat = cat; st.rows = shuffle(pool(cat)).slice(0, 5); st.i = 0; ask();
   }
 
-  function partner(r) { return bubble('A', r[5], r.scene ? r.pk + '　' + r.pj : '', r.scene && r.scene.who); }
+  function partner(r) { return bubble('A', r[5], r.scene ? { kana: r.pk, ja: r.pj } : '', r.scene && r.scene.who); }
 
   function ask() {
     var my = ++st.token;
@@ -150,6 +166,7 @@
     var r = st.rows[st.i];
     var status = mk('div', 'font-size:19px;font-weight:900;text-align:center;margin:6px 0;color:#2f6f4f', '👂 相手の話を聞きます');
     var hint = mk('div', 'display:none;font-size:18px;font-weight:700;background:#fff7dd;border-radius:12px;padding:10px;margin:6px 0;line-height:1.5');
+    if (r.scene) hint.style.fontSize = '23px';
     hint.textContent = 'ヒント:' + (r.scene ? r[2] : r[2] ? r[2] + '(' + (r[4] || '') + ')' : (r[4] || ''));
     var todo = r.scene ? mk('div', 'font-size:21px;font-weight:900;background:#fff7dd;border-radius:12px;padding:10px 12px;margin:6px 0;line-height:1.5', 'こう言いましょう:' + r[4]) : null;
     var result = mk('div', 'font-size:20px;font-weight:900;text-align:center;min-height:30px;margin:6px 0');
@@ -195,7 +212,7 @@
     if (my !== st.token) return;
     var nx = btn(st.i + 1 >= st.rows.length ? '終わる' : '次へ ▶', 'width:100%;margin-top:10px;border:0;background:#2f6f4f;color:#fff', function () { st.i++; ask(); });
     var rp = btn('🔊 お手本をもう一度', 'width:100%;margin-top:6px;border:2px solid #2f6f4f;background:#fff;color:#2f6f4f;min-height:46px;font-size:18px', function () { say(r[6], 0.7); });
-    show([mk('div', 'font-size:15px;font-weight:800;color:#777', (st.i + 1) + ' / ' + st.rows.length + '　' + (r[0] || '')), partner(r), bubble('B', r[6], (r[2] && r[6] === r[1] ? r[2] + '　' : '') + (r[4] && r[6] === r[1] ? r[4] : '')), rp, nx]);
+    show([mk('div', 'font-size:15px;font-weight:800;color:#777', (st.i + 1) + ' / ' + st.rows.length + '　' + (r[0] || '')), partner(r), bubble('B', r[6], r.scene ? { kana: r[2], ja: r[4] } : (r[2] && r[6] === r[1] ? r[2] + '　' : '') + (r[4] && r[6] === r[1] ? r[4] : '')), rp, nx]);
     say(r[6], 0.7);
   }
 
@@ -244,7 +261,7 @@
 
     var open = mk('button', 'display:block;margin:8px auto;min-height:52px;padding:0 22px;font-size:20px;font-weight:900;border:3px solid #2f6f4f;border-radius:14px;background:#fff;color:#2f6f4f', '💬 会話れんしゅう');
     open.type = 'button'; open.id = 'roleOpenBtn';
-    open.onclick = function () { ov.style.display = 'flex'; menu(); };
+    open.onclick = function () { ov.style.display = 'flex'; el.body.style.zoom = document.body.classList.contains('largeText') ? '1.15' : ''; menu(); };
     var anchor = $('gapOpenBtn') || $('kanaDetail') || document.querySelector('.jaBlock');
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(open, anchor.nextSibling);
     else { open.style.cssText += ';position:fixed;right:10px;bottom:130px;z-index:9990'; document.body.appendChild(open); }
